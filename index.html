@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes"/>
+  <title>EZ Wellness POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Syne', 'sans-serif'],
+            body: ['Plus Jakarta Sans', 'sans-serif'],
+            mono: ['DM Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50:  '#f0fdf6',
+              100: '#dcfce9',
+              200: '#bbf7d2',
+              300: '#86efb0',
+              400: '#4ade80',
+              500: '#22c55e',
+              600: '#16a34a',
+              700: '#15803d',
+              800: '#166534',
+              900: '#14532d',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { font-family: 'Plus Jakarta Sans', sans-serif; }
+    h1, h2, h3, .font-display { font-family: 'Syne', sans-serif; }
+    .font-mono { font-family: 'DM Mono', monospace; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    /* Product card hover */
+    .product-card { transition: transform 0.18s ease, box-shadow 0.18s ease; }
+    .product-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -6px rgba(0,0,0,0.12); }
+    .product-card:active { transform: scale(0.97); }
+
+    /* Tab active underline */
+    .tab-btn.active {
+      color: #15803d;
+      border-bottom-color: #15803d;
+    }
+
+    /* Toast */
+    #toast {
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    #toast.hidden { opacity:0; transform: translateY(12px); pointer-events:none; }
+    #toast.show   { opacity:1; transform: translateY(0); }
+
+    /* Modal entrance */
+    .modal-box {
+      animation: modalIn 0.22s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes modalIn {
+      from { opacity:0; transform: scale(0.92) translateY(16px); }
+      to   { opacity:1; transform: scale(1)    translateY(0); }
+    }
+
+    /* Cart item */
+    .cart-item { transition: background 0.15s; }
+    .cart-item:hover { background: #f8fafc; }
+
+    /* Checkout button pulse */
+    @keyframes subtlePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0.35); }
+      50%       { box-shadow: 0 0 0 8px rgba(22,163,74,0); }
+    }
+    #checkoutBtn:not(:disabled) { animation: subtlePulse 2.2s infinite; }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #22c55e !important;
+      box-shadow: 0 0 0 3px rgba(34,197,94,0.15);
+    }
+    input.error-field, select.error-field {
+      border-color: #ef4444 !important;
+      box-shadow: 0 0 0 3px rgba(239,68,68,0.12);
+    }
+    .badge-paid {
+      background: linear-gradient(135deg, #bbf7d2, #86efb0);
+      color: #15803d;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen">
+
+<!-- ── Toast Notification ── -->
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[200] hidden
+  flex items-center gap-3 bg-slate-900 text-white text-sm font-medium
+  px-5 py-3 rounded-2xl shadow-2xl min-w-[220px] justify-center">
+  <span id="toastIcon">✅</span>
+  <span id="toastMsg">Done!</span>
+</div>
+
+<!-- ── Main Layout (responsive column on mobile, row on desktop) ── -->
+<div class="flex flex-col lg:flex-row h-screen overflow-hidden">
+
+  <!-- ══ LEFT: Catalog Panel ══ -->
+  <div class="flex flex-col flex-1 min-w-0 bg-white lg:border-r border-slate-200 overflow-hidden">
+
+    <!-- Top bar -->
+    <div class="flex items-center justify-between px-4 md:px-6 py-4 border-b border-slate-100 bg-white shrink-0">
+      <div class="flex items-center gap-2 md:gap-3">
+        <div class="w-8 h-8 md:w-9 md:h-9 bg-brand-600 rounded-xl flex items-center justify-center shadow-sm">
+          <span class="text-white text-base md:text-lg">🌿</span>
+        </div>
+        <div>
+          <h1 class="font-display text-lg md:text-xl font-800 text-slate-900 leading-none tracking-tight">EZ Wellness</h1>
+          <p class="text-[9px] md:text-[10px] text-slate-400 font-mono uppercase tracking-widest">Point of Sale</p>
+        </div>
+      </div>
+      <div class="relative">
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">🔍</span>
+        <input type="text" id="searchInput" placeholder="Search…"
+          oninput="filterProducts()"
+          class="pl-9 pr-3 md:pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm w-36 sm:w-48 md:w-56
+                 placeholder:text-slate-400 transition-all duration-200" />
+      </div>
+    </div>
+
+    <!-- Tabs (scrollable on mobile) -->
+    <div class="flex border-b border-slate-100 px-4 md:px-6 shrink-0 bg-white overflow-x-auto hide-scrollbar">
+      <button class="tab-btn active" onclick="switchTab('catalog',this)" data-tab="catalog">Products</button>
+      <button class="tab-btn"        onclick="switchTab('history',this)"    data-tab="history">History</button>
+      <button class="tab-btn"        onclick="switchTab('inventory',this)"  data-tab="inventory">Inventory</button>
+      <button class="tab-btn"        onclick="switchTab('addproduct',this)" data-tab="addproduct">+ Add</button>
+    </div>
+
+    <!-- Tab Views -->
+    <div class="flex-1 overflow-y-auto p-4 md:p-5">
+
+      <!-- Catalog -->
+      <div id="catalogView">
+        <div id="productGrid"></div>
+      </div>
+
+      <!-- Order History -->
+      <div id="historyView" style="display:none;">
+        <div id="orderHistory"></div>
+      </div>
+
+      <!-- Inventory -->
+      <div id="inventoryView" style="display:none;">
+        <div id="inventoryTable"></div>
+      </div>
+
+      <!-- Add Product -->
+      <div id="addproductView" style="display:none;">
+        <div class="max-w-xl mx-auto">
+          <h2 class="font-display text-xl font-bold text-slate-800 mb-6">Add New Product</h2>
+
+          <!-- Image Upload -->
+          <div class="mb-5">
+            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Product Image</label>
+            <div id="imageUploadArea" onclick="document.getElementById('imageInput').click()"
+              class="w-full h-36 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center
+                     cursor-pointer bg-slate-50 hover:border-brand-400 hover:bg-brand-50 transition-all overflow-hidden">
+              <img id="imagePreview" src="" alt="" class="hidden w-full h-full object-cover" />
+              <div id="imagePlaceholder" class="flex flex-col items-center gap-1 text-slate-400">
+                <span class="text-3xl">📷</span>
+                <p class="text-sm font-medium">Click to upload image</p>
+                <p class="text-xs text-slate-300">JPG, PNG, GIF supported</p>
+              </div>
+            </div>
+            <input type="file" id="imageInput" accept="image/*" class="hidden" onchange="previewImage(event)" />
+          </div>
+
+          <!-- Product Name -->
+          <div class="mb-4">
+            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+              Product Name <span class="text-red-400">*</span>
+            </label>
+            <input type="text" id="newProductName" placeholder="e.g. Mineral Water"
+              class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+          </div>
+
+          <!-- Category -->
+          <div class="mb-4">
+            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+              Category <span class="text-red-400">*</span>
+            </label>
+            <div class="flex flex-col sm:flex-row gap-3">
+              <select id="newProductCat"
+                class="flex-1 px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all appearance-none">
+                <option value="">-- Select category --</option>
+                <option>Herbalife Products</option>
+                <option>Food and Beverages</option>
+              </select>
+              <input type="text" id="newProductCatCustom" placeholder="Or type new…"
+                class="flex-1 px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+            </div>
+          </div>
+
+          <!-- Price + Stock + Icon -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                Price (₱) <span class="text-red-400">*</span>
+              </label>
+              <input type="number" id="newProductPrice" placeholder="0.00" min="0" step="0.01"
+                class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                Stock <span class="text-red-400">*</span>
+              </label>
+              <input type="number" id="newProductStock" placeholder="0" min="0" step="1"
+                class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                Icon Emoji
+              </label>
+              <input type="text" id="newProductIcon" placeholder="🛍" maxlength="4"
+                class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white text-center transition-all text-xl" />
+            </div>
+          </div>
+
+          <!-- Error -->
+          <div id="formError" class="hidden mb-4 px-4 py-3 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600 flex items-center gap-2">
+            <span>⚠️</span><span id="formErrorMsg"></span>
+          </div>
+
+          <button onclick="addNewProduct()"
+            class="w-full py-3 bg-brand-600 hover:bg-brand-700 active:scale-95 text-white font-semibold
+                   rounded-xl text-sm transition-all duration-150 shadow-sm shadow-brand-200">
+            ✅ Add Product
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══ RIGHT: Cart Panel (responsive: full width on mobile, fixed on desktop) ══ -->
+  <div class="w-full lg:w-[340px] shrink-0 flex flex-col bg-white border-t lg:border-t-0 lg:border-l border-slate-200 max-h-[50vh] lg:max-h-full">
+
+    <!-- Cart Header -->
+    <div class="px-4 md:px-6 py-4 border-b border-slate-100 shrink-0">
+      <div class="flex items-center justify-between">
+        <h2 class="font-display text-lg font-bold text-slate-900">Cart</h2>
+        <span id="cartCount" class="text-xs font-mono text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full">0 items</span>
+      </div>
+    </div>
+
+    <!-- Cart Items -->
+    <div id="cartItems" class="flex-1 overflow-y-auto px-3 md:px-4 py-3">
+      <div class="flex flex-col items-center justify-center h-full text-slate-400 gap-2 py-8 lg:py-16">
+        <span class="text-4xl">🛒</span>
+        <p class="text-sm font-medium">Your cart is empty</p>
+      </div>
+    </div>
+
+    <!-- Cart Footer -->
+    <div class="px-4 md:px-6 py-4 border-t border-slate-100 bg-slate-50 shrink-0 space-y-3">
+      <div class="flex justify-between items-center text-sm text-slate-500">
+        <span>Subtotal</span>
+        <span id="subtotal" class="font-mono font-medium text-slate-700">₱0.00</span>
+      </div>
+      <div class="flex justify-between items-center text-base font-bold text-slate-900">
+        <span class="font-display">Total</span>
+        <span id="grandTotal" class="font-mono text-brand-700">₱0.00</span>
+      </div>
+      <button id="checkoutBtn" onclick="openCheckout()" disabled
+        class="w-full py-3 rounded-xl text-sm font-semibold transition-all duration-150 disabled:opacity-40
+               disabled:cursor-not-allowed bg-brand-600 hover:bg-brand-700 active:scale-95 text-white shadow-sm">
+        Checkout
+      </button>
+      <button onclick="clearCart()"
+        class="w-full py-2.5 rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-100 transition-all">
+        Clear Cart
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Checkout Modal ══ -->
+<div id="checkoutModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+  <div class="modal-box bg-white rounded-3xl shadow-2xl w-full max-w-md p-6">
+    <h3 class="font-display text-xl font-bold text-slate-900 mb-5 text-center">Confirm Order</h3>
+    <div id="modalItems" class="space-y-2 mb-4 max-h-60 overflow-y-auto pr-1"></div>
+    <div class="flex justify-between items-center border-t border-slate-100 pt-4 mb-5">
+      <span class="font-display font-semibold text-slate-700">Total</span>
+      <span id="modalTotal" class="font-mono font-bold text-brand-700 text-lg"></span>
+    </div>
+    <div class="flex gap-3">
+      <button onclick="closeModal()"
+        class="flex-1 py-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+        Cancel
+      </button>
+      <button onclick="confirmOrder()"
+        class="flex-1 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition-all active:scale-95 shadow-sm">
+        Confirm &amp; Pay
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Receipt Modal ══ -->
+<div id="receiptModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+  <div class="modal-box bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 md:p-7 text-center">
+    <div class="w-16 h-16 bg-brand-100 rounded-full flex items-center justify-center mx-auto mb-4">
+      <span class="text-3xl text-brand-600">✓</span>
+    </div>
+    <h3 class="font-display text-xl font-bold text-slate-900 mb-4">Order Confirmed!</h3>
+    <div id="receiptContent" class="text-left mb-5 bg-slate-50 rounded-2xl p-4 text-sm"></div>
+    <button onclick="closeReceipt()"
+      class="w-full py-3 bg-brand-600 hover:bg-brand-700 active:scale-95 text-white font-semibold rounded-xl text-sm transition-all shadow-sm">
+      Done
+    </button>
+  </div>
+</div>
+
+<!-- ══ Restock Modal ══ -->
+<div id="restockModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+  <div class="modal-box bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6">
+    <h3 class="font-display text-lg font-bold text-slate-900 mb-1 text-center">Restock Item</h3>
+    <p id="restockName" class="text-sm text-slate-500 mb-3 text-center"></p>
+    <p class="text-sm text-slate-500 mb-1">Current Stock: <strong id="restockCurrent" class="text-slate-900"></strong></p>
+    <div class="mt-4 mb-5">
+      <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Add Quantity</label>
+      <input type="number" id="restockQty" min="1" value="10"
+        class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+    </div>
+    <div class="flex gap-3">
+      <button onclick="closeRestockModal()"
+        class="flex-1 py-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+        Cancel
+      </button>
+      <button onclick="confirmRestock()"
+        class="flex-1 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition-all active:scale-95">
+        Add Stock
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Edit Product Modal ══ -->
+<div id="editModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+  <div class="modal-box bg-white rounded-3xl shadow-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+    <h3 class="font-display text-xl font-bold text-slate-900 mb-5">Edit Product</h3>
+
+    <!-- Edit image -->
+    <div class="mb-4">
+      <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Product Image</label>
+      <div id="editImageArea" onclick="document.getElementById('editImageInput').click()"
+        class="w-24 h-24 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center
+               cursor-pointer hover:border-brand-400 hover:bg-brand-50 transition-all overflow-hidden">
+        <img id="editImagePreview" src="" alt="" class="hidden w-full h-full object-cover" />
+        <div id="editImagePlaceholder" class="flex flex-col items-center text-slate-400">
+          <span class="text-xl">📷</span>
+          <p class="text-[10px]">Change</p>
+        </div>
+      </div>
+      <input type="file" id="editImageInput" accept="image/*" class="hidden" onchange="previewEditImage(event)" />
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 mb-3">
+      <div>
+        <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Product Name</label>
+        <input type="text" id="editName"
+          class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Category</label>
+        <input type="text" id="editCat"
+          class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Price (₱)</label>
+        <input type="number" id="editPrice" min="0" step="0.01"
+          class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Stock</label>
+        <input type="number" id="editStock" min="0" step="1"
+          class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm bg-white transition-all" />
+      </div>
+    </div>
+
+    <!-- Edit error -->
+    <div id="editError" class="hidden mb-4 px-4 py-3 bg-red-50 border border-red-100 rounded-xl text-sm text-red-600 flex items-center gap-2">
+      <span>⚠️</span><span id="editErrorMsg"></span>
+    </div>
+
+    <div class="flex gap-3 mt-2">
+      <button onclick="closeEditModal()"
+        class="flex-1 py-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-all">
+        Cancel
+      </button>
+      <button onclick="confirmEdit()"
+        class="flex-1 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition-all active:scale-95">
+        Save Changes
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Tab Styles (with responsive adjustments) ──
+const tabStyle = `
+  .tab-btn {
+    padding: 12px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #94a3b8;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    white-space: nowrap;
+    cursor: pointer;
+    background: transparent;
+    border-left: none; border-right: none; border-top: none;
+  }
+  @media (min-width: 768px) {
+    .tab-btn { padding: 12px 18px; }
+  }
+  .tab-btn:hover { color: #475569; }
+  .hide-scrollbar::-webkit-scrollbar { display: none; }
+  .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+`;
+const styleEl = document.createElement('style');
+styleEl.textContent = tabStyle;
+document.head.appendChild(styleEl);
+
+// ══════════════════════════════════════════════
+//  App Logic (same as before, but with updated category: "Food and Beverages")
+// ══════════════════════════════════════════════
+
+let PRODUCTS = [];
+let cart = [];
+let orders = [];
+let orderCounter = 1;
+let productIdCounter = 13;
+let restockTargetId = null;
+let editTargetId = null;
+let newProductImageData = null;
+let editProductImageData = null;
+
+const LS_PRODUCTS  = 'pos_products';
+const LS_ORDERS    = 'pos_orders';
+const LS_ORDER_CTR = 'pos_orderCounter';
+const LS_PROD_CTR  = 'pos_productIdCounter';
+
+function saveProducts()  { localStorage.setItem(LS_PRODUCTS, JSON.stringify(PRODUCTS)); }
+function saveOrders()    { localStorage.setItem(LS_ORDERS, JSON.stringify(orders)); localStorage.setItem(LS_ORDER_CTR, orderCounter); }
+function saveCounters()  { localStorage.setItem(LS_PROD_CTR, productIdCounter); }
+
+function loadFromStorage() {
+  const sp = localStorage.getItem(LS_PRODUCTS);
+  const so = localStorage.getItem(LS_ORDERS);
+  const sc = localStorage.getItem(LS_ORDER_CTR);
+  const spc = localStorage.getItem(LS_PROD_CTR);
+  if (sp)  PRODUCTS         = JSON.parse(sp);
+  if (so)  orders           = JSON.parse(so);
+  if (sc)  orderCounter     = parseInt(sc);
+  if (spc) productIdCounter = parseInt(spc);
+}
+
+function fmt(n) { return '₱' + n.toFixed(2); }
+function getCartTotal() { return cart.reduce((s,i) => s + i.qty*i.price, 0); }
+function getCartCount() { return cart.reduce((s,i) => s + i.qty, 0); }
+function getTimestamp() {
+  const d = new Date();
+  return d.toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}) + '  '
+       + d.toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'});
+}
+
+// ── Toast ──
+function showToast(msg, icon = '✅') {
+  const t = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('toastIcon').textContent = icon;
+  t.style.display = 'flex';
+  t.classList.remove('hidden');
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => {
+    t.classList.remove('show');
+    t.classList.add('hidden');
+    setTimeout(() => t.style.display = 'none', 300);
+  }, 2800);
+}
+
+// ── Image Preview ──
+function previewImage(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    newProductImageData = e.target.result;
+    const preview = document.getElementById('imagePreview');
+    const placeholder = document.getElementById('imagePlaceholder');
+    preview.src = newProductImageData;
+    preview.classList.remove('hidden');
+    placeholder.style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+function previewEditImage(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    editProductImageData = e.target.result;
+    const preview = document.getElementById('editImagePreview');
+    const placeholder = document.getElementById('editImagePlaceholder');
+    preview.src = editProductImageData;
+    preview.classList.remove('hidden');
+    placeholder.style.display = 'none';
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── Render Products ──
+function renderProducts(filter = '') {
+  const container = document.getElementById('productGrid');
+  const categories = [...new Set(PRODUCTS.map(p => p.cat))];
+  const filtered = PRODUCTS.filter(p => p.name.toLowerCase().includes(filter.toLowerCase()));
+
+  if (!filtered.length) {
+    container.innerHTML = `<p class="text-slate-400 text-sm text-center py-16">No products found.</p>`;
+    return;
+  }
+
+  container.innerHTML = categories.map(cat => {
+    const prods = filtered.filter(p => p.cat === cat);
+    if (!prods.length) return '';
+
+    const cards = prods.map(p => {
+      const isBev = (p.cat || '').toLowerCase() === 'food and beverages';
+      const outOfStock = !isBev && p.stock <= 0;
+      const lowStock   = !isBev && p.stock > 0 && p.stock <= 5;
+
+      const stockColor = outOfStock ? 'text-red-500' : lowStock ? 'text-amber-500' : 'text-slate-400';
+      const stockLabel = isBev ? 'Available' : outOfStock ? 'Out of stock' : `Stock: ${p.stock}`;
+      const cardCursor = outOfStock ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer';
+
+      const thumb = p.image
+        ? `<img src="${p.image}" alt="${p.name}" class="w-14 h-14 object-cover rounded-xl mb-3 block" />`
+        : `<div class="w-14 h-14 rounded-xl mb-3 bg-slate-100 flex items-center justify-center text-2xl">${p.icon || '🛍'}</div>`;
+
+      return `
+        <div class="product-card ${cardCursor} bg-white border border-slate-100 rounded-2xl p-4 flex flex-col items-start shadow-sm hover:border-brand-200"
+          onclick="${outOfStock ? '' : `addToCartById(${p.id})`}">
+          ${thumb}
+          <div class="text-sm font-semibold text-slate-800 leading-tight mb-1">${p.name}</div>
+          <div class="text-base font-mono font-bold text-brand-700 mb-1">${fmt(p.price)}</div>
+          <div class="text-xs ${stockColor} font-medium">${stockLabel}</div>
+        </div>`;
+    }).join('');
+
+    return `
+      <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-widest mb-3 mt-5 first:mt-0">${cat}</p>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-3 mb-2">${cards}</div>`;
+  }).join('');
+}
+
+function filterProducts() {
+  renderProducts(document.getElementById('searchInput').value);
+}
+
+// ── Validation Helpers ──
+function setFieldError(id, hasError) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (hasError) {
+    el.classList.add('error-field');
+    el.style.borderColor = '#ef4444';
+  } else {
+    el.classList.remove('error-field');
+    el.style.borderColor = '';
+  }
+}
+
+function clearFieldErrors(...ids) {
+  ids.forEach(id => setFieldError(id, false));
+}
+
+function showFormError(msg, ...errorFields) {
+  const el = document.getElementById('formError');
+  document.getElementById('formErrorMsg').textContent = msg;
+  el.classList.remove('hidden');
+  el.style.display = 'flex';
+  errorFields.forEach(id => setFieldError(id, true));
+}
+
+function hideFormError() {
+  document.getElementById('formError').classList.add('hidden');
+  document.getElementById('formError').style.display = 'none';
+}
+
+// ── Add New Product ──
+function addNewProduct() {
+  const name     = document.getElementById('newProductName').value.trim();
+  const catSel   = document.getElementById('newProductCat').value;
+  const catCust  = document.getElementById('newProductCatCustom').value.trim();
+  const cat      = catCust || catSel;
+  const priceRaw = document.getElementById('newProductPrice').value;
+  const stockRaw = document.getElementById('newProductStock').value;
+  const price    = parseFloat(priceRaw);
+  const stock    = parseInt(stockRaw);
+  const icon     = document.getElementById('newProductIcon').value.trim() || '🛍';
+  const isBev    = cat.toLowerCase() === 'food and beverages';
+
+  clearFieldErrors('newProductName','newProductCat','newProductCatCustom','newProductPrice','newProductStock');
+  hideFormError();
+
+  if (!name)                             return showFormError('Product name is required.',        'newProductName');
+  if (!cat)                              return showFormError('Please select or enter a category.','newProductCat','newProductCatCustom');
+  if (priceRaw === '' || isNaN(price) || price < 0)
+                                         return showFormError('Please enter a valid price.',       'newProductPrice');
+  if (!isBev && (stockRaw === '' || isNaN(stock) || stock < 0))
+                                         return showFormError('Please enter a valid stock quantity.','newProductStock');
+
+  const newProduct = {
+    id: productIdCounter++,
+    name, price, icon,
+    image: newProductImageData || null,
+    color: '#f1f5f9', cat,
+    stock: isBev ? null : stock
+  };
+
+  PRODUCTS.push(newProduct);
+  saveProducts();
+  saveCounters();
+
+  // Reset form
+  ['newProductName','newProductCatCustom','newProductPrice','newProductStock','newProductIcon'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('newProductCat').value = '';
+  const stockInput = document.getElementById('newProductStock');
+  stockInput.disabled = false;
+  stockInput.placeholder = '0';
+  stockInput.style.background = stockInput.style.color = stockInput.style.cursor = '';
+  document.getElementById('imagePreview').classList.add('hidden');
+  document.getElementById('imagePlaceholder').style.display = 'flex';
+  document.getElementById('imageInput').value = '';
+  newProductImageData = null;
+  hideFormError();
+
+  renderProducts();
+  renderInventory();
+  showToast(`"${name}" added successfully!`);
+  switchTab('catalog', document.querySelectorAll('.tab-btn')[0]);
+}
+
+// ── Cart Functions ──
+function addToCartById(id) {
+  const product = PRODUCTS.find(p => p.id === id);
+  if (!product) return;
+
+  const existing = cart.find(i => i.id === id);
+  const inCart = existing ? existing.qty : 0;
+
+  if (product.stock !== null && inCart >= product.stock) {
+    showToast(`Only ${product.stock} unit(s) available.`, '⚠️');
+    return;
+  }
+
+  if (existing) existing.qty++;
+  else cart.push({ ...product, qty: 1 });
+
+  renderCart();
+  renderProducts(document.getElementById('searchInput').value);
+}
+
+function changeQty(id, delta) {
+  const index = cart.findIndex(i => i.id === id);
+  if (index < 0) return;
+
+  if (delta > 0) {
+    const prod = PRODUCTS.find(p => p.id === cart[index].id);
+    if (prod && prod.stock !== null && cart[index].qty >= prod.stock) {
+      showToast(`Max stock reached for "${prod.name}".`, '⚠️');
+      return;
+    }
+  }
+
+  cart[index].qty += delta;
+  if (cart[index].qty <= 0) cart.splice(index, 1);
+
+  renderCart();
+  renderProducts(document.getElementById('searchInput').value);
+}
+
+function removeItem(id) {
+  cart = cart.filter(i => i.id !== id);
+  renderCart();
+  renderProducts(document.getElementById('searchInput').value);
+}
+
+function clearCart() {
+  cart = [];
+  renderCart();
+  renderProducts(document.getElementById('searchInput').value);
+}
+
+function renderCart() {
+  const container = document.getElementById('cartItems');
+  const count = getCartCount();
+  const total = getCartTotal();
+
+  document.getElementById('cartCount').textContent = count > 0 ? `${count} item${count>1?'s':''}` : '0 items';
+  document.getElementById('subtotal').textContent = fmt(total);
+  document.getElementById('grandTotal').textContent = fmt(total);
+
+  const btn = document.getElementById('checkoutBtn');
+  btn.disabled = cart.length === 0;
+  btn.textContent = cart.length > 0 ? `Checkout — ${fmt(total)}` : 'Checkout';
+
+  if (!cart.length) {
+    container.innerHTML = `
+      <div class="flex flex-col items-center justify-center h-full text-slate-400 gap-2 py-8 lg:py-16">
+        <span class="text-4xl">🛒</span>
+        <p class="text-sm font-medium">Your cart is empty</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = cart.map(item => {
+    const thumb = item.image
+      ? `<img src="${item.image}" alt="${item.name}" class="w-11 h-11 rounded-xl object-cover shrink-0" />`
+      : `<div class="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center text-xl shrink-0">${item.icon || '🛍'}</div>`;
+
+    return `
+      <div class="cart-item flex items-center gap-3 px-2 py-3 rounded-xl">
+        ${thumb}
+        <div class="flex-1 min-w-0">
+          <div class="text-sm font-semibold text-slate-800 truncate">${item.name}</div>
+          <div class="text-xs text-slate-400 font-mono">${fmt(item.price)} each</div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button onclick="changeQty(${item.id},-1)"
+            class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-500 flex items-center justify-center text-slate-600 font-bold text-sm transition-all">−</button>
+          <span class="w-7 text-center text-sm font-semibold font-mono text-slate-800">${item.qty}</span>
+          <button onclick="changeQty(${item.id},1)"
+            class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-600 flex items-center justify-center text-slate-600 font-bold text-sm transition-all">+</button>
+        </div>
+        <div class="text-sm font-mono font-bold text-slate-900 shrink-0 w-16 text-right">${fmt(item.qty*item.price)}</div>
+        <button onclick="removeItem(${item.id})"
+          class="text-slate-300 hover:text-red-400 text-lg leading-none transition-all shrink-0">×</button>
+      </div>`;
+  }).join('');
+}
+
+// ── Checkout ──
+function openCheckout() {
+  if (!cart.length) return;
+  document.getElementById('modalItems').innerHTML = cart.map(i => {
+    const thumb = i.image
+      ? `<img src="${i.image}" class="w-5 h-5 rounded object-cover inline-block mr-1 align-middle" />`
+      : `<span class="mr-1">${i.icon || ''}</span>`;
+    return `
+      <div class="flex justify-between items-center py-1.5 border-b border-slate-50 last:border-0">
+        <span class="text-sm text-slate-700">${thumb}${i.name} <span class="text-slate-400">×${i.qty}</span></span>
+        <span class="text-sm font-mono font-semibold text-slate-800">${fmt(i.qty*i.price)}</span>
+      </div>`;
+  }).join('');
+  document.getElementById('modalTotal').textContent = fmt(getCartTotal());
+  const modal = document.getElementById('checkoutModal');
+  modal.style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('checkoutModal').style.display = 'none';
+}
+
+function confirmOrder() {
+  cart.forEach(cartItem => {
+    const prod = PRODUCTS.find(p => p.id === cartItem.id);
+    if (prod && prod.stock !== null) prod.stock -= cartItem.qty;
+  });
+
+  const order = {
+    id: 'ORD-' + String(orderCounter++).padStart(3,'0'),
+    time: getTimestamp(),
+    items: cart.map(i => ({...i})),
+    total: getCartTotal()
+  };
+
+  orders.unshift(order);
+  saveOrders();
+  saveProducts();
+  closeModal();
+  showReceipt(order);
+
+  cart = [];
+  renderCart();
+  renderProducts(document.getElementById('searchInput').value);
+  renderOrderHistory();
+  renderInventory();
+}
+
+// ── Receipt ──
+function showReceipt(order) {
+  document.getElementById('receiptContent').innerHTML = `
+    <p class="text-center text-xs text-slate-400 font-mono mb-3">Order ID: ${order.id}</p>
+    ${order.items.map(i => `
+      <div class="flex justify-between items-center py-1 text-sm">
+        <span class="text-slate-700">${i.icon||''} ${i.name} <span class="text-slate-400">×${i.qty}</span></span>
+        <span class="font-mono font-semibold text-slate-800">${fmt(i.qty*i.price)}</span>
+      </div>`).join('')}
+    <div class="border-t border-slate-200 mt-3 pt-3 flex justify-between items-center">
+      <span class="font-semibold text-slate-700">Total</span>
+      <span class="font-mono font-bold text-brand-700 text-base">${fmt(order.total)}</span>
+    </div>
+    <p class="text-center text-[11px] text-slate-400 font-mono mt-3">${order.time}</p>`;
+  document.getElementById('receiptModal').style.display = 'flex';
+}
+
+function closeReceipt() {
+  document.getElementById('receiptModal').style.display = 'none';
+}
+
+// ── Order History ──
+function renderOrderHistory() {
+  const container = document.getElementById('orderHistory');
+
+  if (!orders.length) {
+    container.innerHTML = `<p class="text-slate-400 text-sm text-center py-16">No orders yet.</p>`;
+    return;
+  }
+
+  container.innerHTML =
+    `<div class="flex justify-end mb-4">
+      <button onclick="deleteAllOrders()"
+        class="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-100 text-red-500 text-sm font-medium hover:bg-red-50 transition-all">
+        🗑 Delete All Orders
+      </button>
+    </div>`
+    + orders.map(o => `
+      <div class="bg-white border border-slate-100 rounded-2xl p-4 mb-3 shadow-sm">
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-display font-bold text-slate-800 text-sm">${o.id}</span>
+          <span class="badge-paid text-xs font-semibold px-2.5 py-0.5 rounded-full">Paid</span>
+        </div>
+        <p class="text-xs text-slate-400 font-mono mb-2">${o.time}</p>
+        <p class="text-xs text-slate-500 mb-2 truncate">${o.items.map(i=>`${i.name} ×${i.qty}`).join(', ')}</p>
+        <div class="flex items-center justify-between">
+          <span class="font-mono font-bold text-brand-700">${fmt(o.total)}</span>
+          <div class="flex gap-2">
+            <button onclick='viewOrder(${JSON.stringify(o).replace(/'/g,"&#39;")})'
+              class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 hover:text-brand-700 text-slate-600 font-medium transition-all">
+              👁 View
+            </button>
+            <button onclick="deleteOrder('${o.id}')"
+              class="text-xs px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-red-600 text-slate-600 font-medium transition-all">
+              🗑
+            </button>
+          </div>
+        </div>
+      </div>`).join('');
+}
+
+function deleteOrder(id) {
+  if (!confirm(`Delete order ${id}? This cannot be undone.`)) return;
+  orders = orders.filter(o => o.id !== id);
+  saveOrders();
+  renderOrderHistory();
+  showToast('Order deleted.', '🗑');
+}
+
+function deleteAllOrders() {
+  if (!orders.length) return;
+  if (!confirm('Delete ALL orders? This cannot be undone.')) return;
+  orders = [];
+  orderCounter = 1;
+  saveOrders();
+  renderOrderHistory();
+  showToast('All orders cleared.', '🗑');
+}
+
+function viewOrder(order) { showReceipt(order); }
+
+// ── Inventory ──
+function renderInventory() {
+  const container = document.getElementById('inventoryTable');
+  if (!container) return;
+
+  const totalItems = PRODUCTS.length;
+  const lowItems = PRODUCTS.filter(p => p.stock !== null && p.stock > 0 && p.stock <= 5).length;
+  const outItems = PRODUCTS.filter(p => p.stock !== null && p.stock <= 0).length;
+
+  const rows = PRODUCTS.map(p => {
+    const isBev = (p.cat || '').toLowerCase() === 'food and beverages';
+    const outOfStock = !isBev && p.stock <= 0;
+    const lowStock   = !isBev && p.stock > 0 && p.stock <= 5;
+
+    const badgeClass = isBev ? 'bg-blue-50 text-blue-600'
+                     : outOfStock ? 'bg-red-50 text-red-600'
+                     : lowStock   ? 'bg-amber-50 text-amber-600'
+                     : 'bg-brand-50 text-brand-700';
+    const badgeLabel = isBev ? 'No tracking' : outOfStock ? 'Out of stock' : lowStock ? 'Low stock' : 'In stock';
+
+    const thumb = p.image
+      ? `<img src="${p.image}" alt="${p.name}" class="w-9 h-9 rounded-lg object-cover shrink-0" />`
+      : `<div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-lg shrink-0">${p.icon||'🛍'}</div>`;
+
+    return `
+      <tr class="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
+        <td class="py-3 px-2 md:px-4">
+          <div class="flex items-center gap-2 md:gap-3">
+            ${thumb}
+            <span class="text-sm font-medium text-slate-800 truncate max-w-[120px] md:max-w-none">${p.name}</span>
+          </div>
+        </td>
+        <td class="py-3 px-2 md:px-4 text-xs text-slate-500 hidden sm:table-cell">${p.cat}</td>
+        <td class="py-3 px-2 md:px-4 font-mono font-semibold text-sm text-brand-700">${fmt(p.price)}</td>
+        <td class="py-3 px-2 md:px-4 font-mono font-bold text-sm text-slate-800">${p.stock === null ? '—' : p.stock}</td>
+        <td class="py-3 px-2 md:px-4 hidden md:table-cell">
+          <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${badgeClass}">${badgeLabel}</span>
+        </td>
+        <td class="py-3 px-2 md:px-4">
+          <div class="flex items-center gap-1 md:gap-1.5 flex-wrap">
+            ${!isBev ? `<button onclick="openRestockModal(${p.id})"
+              class="text-xs px-2 py-1 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 font-medium transition-all">+</button>` : ''}
+            <button onclick="openEditModal(${p.id})"
+              class="text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium transition-all">Edit</button>
+            <button onclick="deleteProduct(${p.id})"
+              class="text-xs px-2 py-1 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 font-medium transition-all">Del</button>
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="grid grid-cols-3 gap-3 mb-5">
+      <div class="bg-white border border-slate-100 rounded-2xl p-4 text-center shadow-sm">
+        <div class="text-2xl font-display font-bold text-slate-900">${totalItems}</div>
+        <div class="text-xs text-slate-400 font-medium mt-0.5">Total</div>
+      </div>
+      <div class="bg-white border border-amber-100 rounded-2xl p-4 text-center shadow-sm">
+        <div class="text-2xl font-display font-bold text-amber-600">${lowItems}</div>
+        <div class="text-xs text-slate-400 font-medium mt-0.5">Low Stock</div>
+      </div>
+      <div class="bg-white border border-red-100 rounded-2xl p-4 text-center shadow-sm">
+        <div class="text-2xl font-display font-bold text-red-600">${outItems}</div>
+        <div class="text-xs text-slate-400 font-medium mt-0.5">Out of Stock</div>
+      </div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left">
+          <thead>
+            <tr class="border-b border-slate-100 bg-slate-50">
+              <th class="py-3 px-2 md:px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Product</th>
+              <th class="py-3 px-2 md:px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider hidden sm:table-cell">Category</th>
+              <th class="py-3 px-2 md:px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Price</th>
+              <th class="py-3 px-2 md:px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Stock</th>
+              <th class="py-3 px-2 md:px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider hidden md:table-cell">Status</th>
+              <th class="py-3 px-2 md:px-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+// ── Restock ──
+function openRestockModal(id) {
+  const prod = PRODUCTS.find(p => p.id === id);
+  if (!prod) return;
+  restockTargetId = id;
+  document.getElementById('restockName').textContent = `${prod.icon||''} ${prod.name}`;
+  document.getElementById('restockCurrent').textContent = prod.stock;
+  document.getElementById('restockQty').value = 10;
+  document.getElementById('restockModal').style.display = 'flex';
+}
+
+function closeRestockModal() {
+  document.getElementById('restockModal').style.display = 'none';
+  restockTargetId = null;
+}
+
+function confirmRestock() {
+  const qty = parseInt(document.getElementById('restockQty').value);
+  if (isNaN(qty) || qty <= 0) {
+    showToast('Please enter a valid quantity.', '⚠️');
+    setFieldError('restockQty', true);
+    return;
+  }
+  setFieldError('restockQty', false);
+  const prod = PRODUCTS.find(p => p.id === restockTargetId);
+  if (prod) {
+    prod.stock += qty;
+    saveProducts();
+    closeRestockModal();
+    renderInventory();
+    renderProducts(document.getElementById('searchInput').value);
+    showToast(`Restocked ${prod.name} (+${qty})`);
+  }
+}
+
+// ── Edit Product ──
+function openEditModal(id) {
+  const prod = PRODUCTS.find(p => p.id === id);
+  if (!prod) return;
+
+  editTargetId = id;
+  editProductImageData = prod.image || null;
+
+  const isBev = (prod.cat || '').toLowerCase() === 'food and beverages';
+  const es = document.getElementById('editStock');
+
+  document.getElementById('editName').value  = prod.name;
+  document.getElementById('editCat').value   = prod.cat;
+  document.getElementById('editPrice').value = prod.price;
+  es.value       = isBev ? '' : prod.stock;
+  es.disabled    = isBev;
+  es.placeholder = isBev ? 'N/A for food & beverages' : '0';
+  es.style.background = isBev ? '#f8fafc' : '';
+  es.style.color      = isBev ? '#94a3b8' : '';
+  es.style.cursor     = isBev ? 'not-allowed' : '';
+
+  const preview     = document.getElementById('editImagePreview');
+  const placeholder = document.getElementById('editImagePlaceholder');
+  if (prod.image) {
+    preview.src = prod.image;
+    preview.classList.remove('hidden');
+    placeholder.style.display = 'none';
+  } else {
+    preview.classList.add('hidden');
+    placeholder.style.display = 'flex';
+  }
+
+  document.getElementById('editImageInput').value = '';
+  document.getElementById('editError').classList.add('hidden');
+  clearFieldErrors('editName','editCat','editPrice','editStock');
+  document.getElementById('editModal').style.display = 'flex';
+}
+
+function closeEditModal() {
+  document.getElementById('editModal').style.display = 'none';
+  editTargetId = null;
+  editProductImageData = null;
+}
+
+function confirmEdit() {
+  const prod = PRODUCTS.find(p => p.id === editTargetId);
+  if (!prod) return;
+
+  const name     = document.getElementById('editName').value.trim();
+  const cat      = document.getElementById('editCat').value.trim();
+  const priceRaw = document.getElementById('editPrice').value;
+  const price    = parseFloat(priceRaw);
+  const isBev    = (prod.cat || '').toLowerCase() === 'food and beverages';
+  const stockRaw = document.getElementById('editStock').value;
+  const stock    = isBev ? null : parseInt(stockRaw);
+
+  clearFieldErrors('editName','editCat','editPrice','editStock');
+  document.getElementById('editError').classList.add('hidden');
+
+  const showEditError = (msg, ...fields) => {
+    document.getElementById('editErrorMsg').textContent = msg;
+    const el = document.getElementById('editError');
+    el.classList.remove('hidden');
+    el.style.display = 'flex';
+    fields.forEach(f => setFieldError(f, true));
+  };
+
+  if (!name)                                    return showEditError('Product name is required.', 'editName');
+  if (!cat)                                     return showEditError('Category is required.', 'editCat');
+  if (priceRaw === '' || isNaN(price) || price < 0)
+                                                return showEditError('Please enter a valid price.', 'editPrice');
+  if (!isBev && (stockRaw === '' || isNaN(stock) || stock < 0))
+                                                return showEditError('Please enter a valid stock quantity.', 'editStock');
+
+  prod.name  = name;
+  prod.cat   = cat;
+  prod.price = price;
+  prod.stock = stock;
+  if (editProductImageData) prod.image = editProductImageData;
+
+  const cartItem = cart.find(i => i.id === editTargetId);
+  if (cartItem) {
+    cartItem.name  = name;
+    cartItem.price = price;
+    cartItem.image = prod.image;
+  }
+
+  saveProducts();
+  closeEditModal();
+  renderProducts(document.getElementById('searchInput').value);
+  renderInventory();
+  renderCart();
+  showToast(`"${name}" updated!`);
+}
+
+// ── Delete Product ──
+function deleteProduct(id) {
+  const prod = PRODUCTS.find(p => p.id === id);
+  if (!prod) return;
+  if (!confirm(`Delete "${prod.name}"? This cannot be undone.`)) return;
+
+  PRODUCTS = PRODUCTS.filter(p => p.id !== id);
+  cart = cart.filter(i => i.id !== id);
+
+  saveProducts();
+  renderProducts(document.getElementById('searchInput').value);
+  renderInventory();
+  renderCart();
+  showToast(`"${prod.name}" deleted.`, '🗑');
+}
+
+// ── Tab Switching ──
+function switchTab(tab, el) {
+  document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+
+  document.getElementById('catalogView').style.display    = tab === 'catalog'    ? 'block' : 'none';
+  document.getElementById('historyView').style.display    = tab === 'history'    ? 'block' : 'none';
+  document.getElementById('inventoryView').style.display  = tab === 'inventory'  ? 'block' : 'none';
+  document.getElementById('addproductView').style.display = tab === 'addproduct' ? 'block' : 'none';
+
+  if (tab === 'inventory') renderInventory();
+}
+
+// ── Food & Beverages stock toggle ──
+(function() {
+  const catSel  = document.getElementById('newProductCat');
+  const catCust = document.getElementById('newProductCatCustom');
+  const stockIn = document.getElementById('newProductStock');
+
+  function toggle() {
+    const val  = (catCust.value.trim() || catSel.value).toLowerCase();
+    const isBev = val === 'food and beverages';
+    stockIn.disabled    = isBev;
+    stockIn.value       = isBev ? '' : stockIn.value;
+    stockIn.placeholder = isBev ? 'N/A for food & beverages' : '0';
+    stockIn.style.background = isBev ? '#f8fafc' : '';
+    stockIn.style.color      = isBev ? '#94a3b8' : '';
+    stockIn.style.cursor     = isBev ? 'not-allowed' : '';
+  }
+
+  catSel.addEventListener('change', toggle);
+  catCust.addEventListener('input', toggle);
+})();
+
+// ── Close modals on backdrop click ──
+['checkoutModal','receiptModal','restockModal','editModal'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function(e) {
+    if (e.target === this) this.style.display = 'none';
+  });
+});
+
+// ── Init ──
+loadFromStorage();
+renderProducts();
+renderCart();
+renderOrderHistory();
+</script>
+</body>
+</html>
